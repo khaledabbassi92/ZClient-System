@@ -115,7 +115,7 @@ func _on_focus_exited() -> void:
 	call_deferred("_check_lost_focus")
 
 func _check_lost_focus() -> void:
-	if is_open and is_instance_valid(_input) and not _chat_input.has_focus():
+	if is_open and is_instance_valid(_chat_input) and not _chat_input.has_focus():
 		close_chat()
 
 func _on_input_key(event: InputEvent) -> void:
