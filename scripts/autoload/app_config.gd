@@ -36,6 +36,7 @@ var bus_gains: Dictionary = {
 func _ready() -> void:
 	_register_input_actions()
 	load_settings()
+	_sanitize_rig_values()
 	apply_all_bus_gains()
 
 func _register_input_actions() -> void:
@@ -90,7 +91,16 @@ func derive_ws_url(http_url: String) -> String:
 		return clean if clean.ends_with("/ws") else clean + "/ws"
 	return "ws://" + clean + "/ws"
 
+func _sanitize_rig_values() -> void:
+	if not is_finite(mouse_sensitivity):
+		mouse_sensitivity = 0.0022
+	mouse_sensitivity = clampf(mouse_sensitivity, 0.0001, 0.02)
+	if not is_finite(default_fov):
+		default_fov = 78.0
+	default_fov = clampf(default_fov, 50.0, 120.0)
+
 func save_settings() -> void:
+	_sanitize_rig_values()
 	var cfg := ConfigFile.new()
 	cfg.set_value("net", "http_url", server_http_url)
 	cfg.set_value("net", "ws_url", server_ws_url)
