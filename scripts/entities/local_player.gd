@@ -10,6 +10,8 @@ const GRAVITY: float = 14.5
 var current_weapon_id: String = ""
 var is_alive: bool = true
 var input_blocked: bool = false
+var _chat_blocked: bool = false
+var _pause_blocked: bool = false
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
@@ -80,8 +82,16 @@ func _build_rig() -> void:
 	mount.add_child(_muzzle_light)
 
 func _on_chat_focus_changed(is_open: bool) -> void:
-	input_blocked = is_open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if is_open else Input.MOUSE_MODE_CAPTURED
+	_chat_blocked = is_open
+	_sync_input_lock()
+
+func set_pause_blocked(paused: bool) -> void:
+	_pause_blocked = paused
+	_sync_input_lock()
+
+func _sync_input_lock() -> void:
+	input_blocked = _chat_blocked or _pause_blocked
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if input_blocked else Input.MOUSE_MODE_CAPTURED
 
 func set_alive_state(alive: bool) -> void:
 	is_alive = alive
@@ -92,7 +102,12 @@ func select_weapon(weapon_id: String) -> void:
 		GameEventBus.local_player_weapon_changed.emit(current_weapon_id)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if input_blocked or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if input_blocked:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
 		_yaw -= event.relative.x * AppConfig.mouse_sensitivity
@@ -156,7 +171,7 @@ func _physics_process(delta: float) -> void:
 	if _send_accum >= interval:
 		_send_accum = 0.0
 		var aim_dir: Vector3 = -_camera.global_transform.basis.z.normalized()
-		if global_position.distance_squared_to(_last_sent_pos) > 0.0009 or aim_dir.dot(_last_sent_aim) < 0.9992:
+		if is_alive and (global_position.distance_squared_to(_last_sent_pos) > 0.0009 or aim_dir.dot(_last_sent_aim) < 0.9992):
 			_last_sent_pos = global_position
 			_last_sent_aim = aim_dir
 			ZServerClient.send_move_intent(global_position, aim_dir)

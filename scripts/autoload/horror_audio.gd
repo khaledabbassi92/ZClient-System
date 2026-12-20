@@ -76,7 +76,7 @@ func play_cue(cue_name: String, bus_name: String = "DiegeticSFX", volume_db: flo
 		return
 	var player: AudioStreamPlayer = _acquire_voice()
 	player.stream = stream
-	player.bus = bus_name
+	player.bus = bus_name if AudioServer.get_bus_index(bus_name) >= 0 else "Master"
 	player.volume_db = volume_db
 	player.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)
 	player.play()
@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 func _fill_drone_buffer() -> void:
 	if _amb_playback == null:
 		return
-	var frames: int = _amb_playback.get_frames_available()
+	var frames: int = mini(_amb_playback.get_frames_available(), 512)
 	if frames <= 0:
 		return
 	var dt: float = 1.0 / float(DRONE_MIX_RATE)

@@ -80,5 +80,5 @@ func apply_snapshot(p: Dictionary, blend_factor: float) -> void:
 	else:
 		global_position = global_position.lerp(_target_pos, clampf(blend_factor, 0.0, 1.0))
 
-	if _target_aim.length_squared() > 0.01:
+	if is_inside_tree() and _target_aim.length_squared() > 0.01:
 		look_at(global_position + _target_aim, Vector3.UP)

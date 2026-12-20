@@ -67,7 +67,6 @@ func _build_ui() -> void:
 	top_bar.color = Color(0.86, 0.15, 0.15, 0.85)
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.custom_minimum_size = Vector2(0, 3)
-	top_bar.size = Vector2(size.x, 3)
 	add_child(top_bar)
 
 	var margin := MarginContainer.new()
@@ -611,7 +610,12 @@ func _on_deploy_pressed() -> void:
 		_status_label.text = "Passphrase must be at least %d characters." % MIN_PASSWORD_LEN
 		HorrorAudio.play_cue("cmd_err", "Comms", -6.0, 0.02)
 		return
-	AppConfig.server_http_url = _url_input.text.strip_edges().trim_suffix("/")
+	var clean_url: String = _url_input.text.strip_edges().trim_suffix("/")
+	if clean_url.is_empty():
+		_status_label.text = "Enter a valid server URL (e.g. http://127.0.0.1:8090)."
+		HorrorAudio.play_cue("cmd_err", "Comms", -6.0, 0.02)
+		return
+	AppConfig.server_http_url = clean_url
 	AppConfig.server_ws_url = AppConfig.derive_ws_url(AppConfig.server_http_url)
 	AppConfig.save_settings()
 	_deploy_btn.disabled = true

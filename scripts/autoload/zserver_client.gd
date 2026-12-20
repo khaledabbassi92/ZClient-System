@@ -119,6 +119,8 @@ func connect_ws(override_url: String = "") -> void:
 	_manual_disconnect = false
 	if override_url != "":
 		AppConfig.server_ws_url = override_url
+	if _socket.get_ready_state() == WebSocketPeer.STATE_OPEN or _socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING:
+		_socket.close(1000, "reconnect")
 	_socket = WebSocketPeer.new()
 	_socket.inbound_buffer_size = 1024 * 512
 	_socket.outbound_buffer_size = 1024 * 256
@@ -300,7 +302,12 @@ func _handle_packet(raw: String) -> void:
 			disconnect_ws()
 			GameEventBus.kicked.emit(reason)
 		"error":
-			GameEventBus.server_error_received.emit(String(msg.get("message", "Server error")))
+			var err_msg: String = String(msg.get("message", "Server error"))
+			GameEventBus.server_error_received.emit(err_msg)
+			if state == ConnState.CONNECTING or state == ConnState.AUTHENTICATING:
+				_manual_disconnect = true
+				disconnect_ws()
+				GameEventBus.auth_failed.emit(err_msg)
 		"pong":
 			var sent_ms: int = int(msg.get("ts_ms", Time.get_ticks_msec()))
 			last_rtt_ms = maxi(0, Time.get_ticks_msec() - sent_ms)

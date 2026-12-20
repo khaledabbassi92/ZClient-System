@@ -6,6 +6,11 @@ extends Node3D
 var entity_id: int = -1
 var archetype_id: String = ""
 
+static var _shared_head_mat: StandardMaterial3D = null
+static var _shared_rally_mat: StandardMaterial3D = null
+static var _shared_rally_mesh: TorusMesh = null
+static var _archetype_cache: Dictionary = {}
+
 var _visual_mount: Node3D
 var _body_mesh: MeshInstance3D
 var _head_mesh: MeshInstance3D
@@ -34,29 +39,35 @@ func _build_nodes() -> void:
 	_body_mesh.material_override = _body_mat
 	_visual_mount.add_child(_body_mesh)
 
+	if _shared_head_mat == null:
+		_shared_head_mat = StandardMaterial3D.new()
+		_shared_head_mat.albedo_color = Color(0.95, 0.88, 0.82)
+		_shared_head_mat.emission_enabled = true
+		_shared_head_mat.emission = Color(0.95, 0.25, 0.2)
+		_shared_head_mat.emission_energy_multiplier = 0.55
+
+	if _shared_rally_mesh == null:
+		_shared_rally_mesh = TorusMesh.new()
+		_shared_rally_mesh.inner_radius = 0.58
+		_shared_rally_mesh.outer_radius = 0.72
+
+	if _shared_rally_mat == null:
+		_shared_rally_mat = StandardMaterial3D.new()
+		_shared_rally_mat.albedo_color = Color(0.75, 0.28, 1.0)
+		_shared_rally_mat.emission_enabled = true
+		_shared_rally_mat.emission = Color(0.75, 0.28, 1.0)
+		_shared_rally_mat.emission_energy_multiplier = 1.6
+
 	_head_mesh = MeshInstance3D.new()
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(0.95, 0.88, 0.82)
-	hmat.emission_enabled = true
-	hmat.emission = Color(0.95, 0.25, 0.2)
-	hmat.emission_energy_multiplier = 0.55
-	_head_mesh.material_override = hmat
+	_head_mesh.material_override = _shared_head_mat
 	_visual_mount.add_child(_head_mesh)
 
 	# Synapse rally aura ring
 	_rally_ring = MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.58
-	ring.outer_radius = 0.72
-	_rally_ring.mesh = ring
+	_rally_ring.mesh = _shared_rally_mesh
 	_rally_ring.position = Vector3(0, 0.08, 0)
 	_rally_ring.visible = false
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.75, 0.28, 1.0)
-	rmat.emission_enabled = true
-	rmat.emission = Color(0.75, 0.28, 1.0)
-	rmat.emission_energy_multiplier = 1.6
-	_rally_ring.material_override = rmat
+	_rally_ring.material_override = _shared_rally_mat
 	add_child(_rally_ring)
 
 	_hitbox_body = Area3D.new()
@@ -91,42 +102,74 @@ func _configure_archetype(aid: String) -> void:
 	_body_mat.emission = col
 	_anim_bridge.setup(_visual_mount, _body_mat)
 
-	var body_h: float = maxf(0.8, h * 0.78)
-	var cap := CapsuleMesh.new()
-	cap.radius = r
-	cap.height = body_h
-	_body_mesh.mesh = cap
+	var cached: Dictionary = _get_or_create_archetype_resources(aid, h, r)
+	var body_h: float = float(cached["body_h"])
+	var head_y: float = float(cached["head_y"])
+
+	_body_mesh.mesh = cached["body_mesh"]
 	_body_mesh.position = Vector3(0, body_h * 0.5, 0)
 
-	var head_r: float = clampf(r * 0.56, 0.22, 0.42)
-	var sphere := SphereMesh.new()
-	sphere.radius = head_r
-	sphere.height = head_r * 2.0
-	_head_mesh.mesh = sphere
-	_head_mesh.position = Vector3(0, body_h + head_r * 0.72, 0)
+	_head_mesh.mesh = cached["head_mesh"]
+	_head_mesh.position = Vector3(0, head_y, 0)
 
 	_hp_label.position = Vector3(0, h + 0.35, 0)
 	_rally_ring.scale = Vector3(r * 2.2, 1.0, r * 2.2)
 
-	# Clear and rebuild body/head Area3D collision shapes
-	for c in _hitbox_body.get_children():
-		c.queue_free()
-	var bcol := CollisionShape3D.new()
+	# Reuse existing CollisionShape3D nodes when reconfiguring pooled entities
+	var bcol: CollisionShape3D
+	if _hitbox_body.get_child_count() > 0 and _hitbox_body.get_child(0) is CollisionShape3D:
+		bcol = _hitbox_body.get_child(0) as CollisionShape3D
+	else:
+		for c in _hitbox_body.get_children():
+			c.queue_free()
+		bcol = CollisionShape3D.new()
+		_hitbox_body.add_child(bcol)
+	bcol.shape = cached["body_shape"]
+	bcol.position = Vector3(0, body_h * 0.5, 0)
+
+	var hcol: CollisionShape3D
+	if _hitbox_head.get_child_count() > 0 and _hitbox_head.get_child(0) is CollisionShape3D:
+		hcol = _hitbox_head.get_child(0) as CollisionShape3D
+	else:
+		for c in _hitbox_head.get_children():
+			c.queue_free()
+		hcol = CollisionShape3D.new()
+		_hitbox_head.add_child(hcol)
+	hcol.shape = cached["head_shape"]
+	hcol.position = _head_mesh.position
+
+static func _get_or_create_archetype_resources(aid: String, h: float, r: float) -> Dictionary:
+	if _archetype_cache.has(aid):
+		return _archetype_cache[aid]
+	var body_h: float = maxf(0.8, h * 0.78)
+	var head_r: float = clampf(r * 0.56, 0.22, 0.42)
+	var head_y: float = body_h + head_r * 0.72
+
+	var cap := CapsuleMesh.new()
+	cap.radius = r
+	cap.height = body_h
+
+	var sphere := SphereMesh.new()
+	sphere.radius = head_r
+	sphere.height = head_r * 2.0
+
 	var bshape := CapsuleShape3D.new()
 	bshape.radius = r * 1.05
 	bshape.height = body_h
-	bcol.shape = bshape
-	bcol.position = Vector3(0, body_h * 0.5, 0)
-	_hitbox_body.add_child(bcol)
 
-	for c in _hitbox_head.get_children():
-		c.queue_free()
-	var hcol := CollisionShape3D.new()
 	var hshape := SphereShape3D.new()
 	hshape.radius = head_r * 1.2
-	hcol.shape = hshape
-	hcol.position = _head_mesh.position
-	_hitbox_head.add_child(hcol)
+
+	var entry: Dictionary = {
+		"body_h": body_h,
+		"head_y": head_y,
+		"body_mesh": cap,
+		"head_mesh": sphere,
+		"body_shape": bshape,
+		"head_shape": hshape,
+	}
+	_archetype_cache[aid] = entry
+	return entry
 
 func apply_snapshot(z: Dictionary, blend_factor: float) -> void:
 	entity_id = int(z.get("entity_id", -1))

@@ -19,6 +19,7 @@ var _hp_ratio: float = 1.0
 var _nearest_zombie: float = 999.0
 var _current_rtt: int = 0
 var _pause_open: bool = false
+var _local_player: CharacterBody3D = null
 
 func _ready() -> void:
 	_build_hud()
@@ -32,8 +33,9 @@ func _ready() -> void:
 	GameEventBus.rtt_updated.connect(func(ms): _current_rtt = ms)
 	GameEventBus.kicked.connect(_on_kicked)
 
-	var arena_root := get_parent().get_node_or_null("WorldEntities")
-	var player := get_parent().get_node_or_null("LocalPlayer")
+	var arena_root := get_parent().get_node_or_null("WorldEntities") as Node3D
+	var player := get_parent().get_node_or_null("LocalPlayer") as CharacterBody3D
+	_local_player = player
 	if arena_root != null and player != null:
 		WorldSyncManager.register_world(arena_root, player)
 
@@ -183,7 +185,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_pause() -> void:
 	_pause_open = not _pause_open
 	_pause_panel.visible = _pause_open
-	GameEventBus.chat_focus_changed.emit(_pause_open)
+	if is_instance_valid(_local_player) and _local_player.has_method("set_pause_blocked"):
+		_local_player.call("set_pause_blocked", _pause_open)
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause_open else Input.MOUSE_MODE_CAPTURED
 	if not _pause_open:
 		AppConfig.save_settings()
 

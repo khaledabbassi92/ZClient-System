@@ -14,5 +14,5 @@ void fragment() {
 	float grain = (rand2(uv + fract(TIME * 0.37)) - 0.5) * grain_strength;
 	float dist = distance(uv, vec2(0.5));
 	float vig = smoothstep(0.32, 0.85, dist) * vignette_strength;
-	COLOR = vec4(vec3(0.02, 0.025, 0.03) + grain - scan, vig + abs(grain) * 0.6);
+	COLOR = vec4(vec3(0.02, 0.025, 0.03) + grain - scan, clamp(vig + abs(grain) * 0.6, 0.0, 1.0));
 }

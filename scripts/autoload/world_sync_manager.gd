@@ -32,6 +32,9 @@ func clear_entities() -> void:
 			z.queue_free()
 	_remote_players.clear()
 	_zombies.clear()
+	_last_local_hp = 100.0
+	_latest_phase = "lobby"
+	_latest_snapshot = {}
 
 func get_latest_snapshot() -> Dictionary:
 	return _latest_snapshot
