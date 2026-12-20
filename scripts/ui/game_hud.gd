@@ -19,7 +19,6 @@ var _hp_ratio: float = 1.0
 var _nearest_zombie: float = 999.0
 var _current_rtt: int = 0
 var _pause_open: bool = false
-var _local_player: CharacterBody3D = null
 
 func _ready() -> void:
 	_build_hud()
@@ -35,7 +34,6 @@ func _ready() -> void:
 
 	var arena_root := get_parent().get_node_or_null("WorldEntities") as Node3D
 	var player := get_parent().get_node_or_null("LocalPlayer") as CharacterBody3D
-	_local_player = player
 	if arena_root != null and player != null:
 		WorldSyncManager.register_world(arena_root, player)
 
@@ -178,21 +176,30 @@ func _build_pause_menu() -> void:
 	quit_btn.pressed.connect(_disconnect_to_menu)
 	col.add_child(quit_btn)
 
+func _exit_tree() -> void:
+	if _pause_open:
+		InputController.release_lock(InputController.LOCK_PAUSE)
+
 func _unhandled_input(event: InputEvent) -> void:
+	if InputController.has_lock(InputController.LOCK_CHAT):
+		return
 	if event.is_action_pressed("toggle_menu"):
 		_toggle_pause()
+		get_viewport().set_input_as_handled()
 
 func _toggle_pause() -> void:
 	_pause_open = not _pause_open
 	_pause_panel.visible = _pause_open
-	if is_instance_valid(_local_player) and _local_player.has_method("set_pause_blocked"):
-		_local_player.call("set_pause_blocked", _pause_open)
+	if _pause_open:
+		InputController.acquire_lock(InputController.LOCK_PAUSE)
 	else:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause_open else Input.MOUSE_MODE_CAPTURED
-	if not _pause_open:
+		InputController.release_lock(InputController.LOCK_PAUSE)
+		get_viewport().gui_release_focus()
 		AppConfig.save_settings()
 
 func _disconnect_to_menu() -> void:
+	_pause_open = false
+	InputController.set_scene_mode(InputController.Mode.MENU)
 	AppConfig.save_settings()
 	WorldSyncManager.clear_entities()
 	ZServerClient.disconnect_ws()
@@ -264,5 +271,7 @@ func _on_hive_alert(wave: int, event_name: Variant, warnings: Array) -> void:
 		_alert_timer = 8.5
 
 func _on_kicked(_reason: String) -> void:
+	_pause_open = false
+	InputController.set_scene_mode(InputController.Mode.MENU)
 	WorldSyncManager.clear_entities()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
