@@ -45,7 +45,7 @@ var _bus_sliders: Dictionary = {}
 var _settings_status: Label
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	InputController.set_scene_mode(InputController.Mode.MENU)
 	_build_ui()
 	_switch_tab(MenuTab.PLAY)
 	GameEventBus.health_checked.connect(_on_health_checked)
