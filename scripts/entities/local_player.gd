@@ -9,9 +9,6 @@ const GRAVITY: float = 14.5
 
 var current_weapon_id: String = ""
 var is_alive: bool = true
-var input_blocked: bool = false
-var _chat_blocked: bool = false
-var _pause_blocked: bool = false
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
@@ -31,9 +28,11 @@ var _viewmodel: MeshInstance3D
 func _ready() -> void:
 	current_weapon_id = AppConfig.default_weapon_id
 	_build_rig()
-	GameEventBus.chat_focus_changed.connect(_on_chat_focus_changed)
 	GameEventBus.local_player_weapon_changed.emit(current_weapon_id)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	InputController.set_scene_mode(InputController.Mode.GAMEPLAY)
+
+func _exit_tree() -> void:
+	InputController.set_scene_mode(InputController.Mode.MENU)
 
 func _build_rig() -> void:
 	# Capsule body collision (never deleted when swapping visuals)
@@ -81,18 +80,6 @@ func _build_rig() -> void:
 	_muzzle_light.omni_range = 7.0
 	mount.add_child(_muzzle_light)
 
-func _on_chat_focus_changed(is_open: bool) -> void:
-	_chat_blocked = is_open
-	_sync_input_lock()
-
-func set_pause_blocked(paused: bool) -> void:
-	_pause_blocked = paused
-	_sync_input_lock()
-
-func _sync_input_lock() -> void:
-	input_blocked = _chat_blocked or _pause_blocked
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if input_blocked else Input.MOUSE_MODE_CAPTURED
-
 func set_alive_state(alive: bool) -> void:
 	is_alive = alive
 
@@ -101,23 +88,20 @@ func select_weapon(weapon_id: String) -> void:
 		current_weapon_id = weapon_id
 		GameEventBus.local_player_weapon_changed.emit(current_weapon_id)
 
-func _unhandled_input(event: InputEvent) -> void:
-	if input_blocked:
-		return
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			get_viewport().set_input_as_handled()
-		return
-	if event is InputEventMouseMotion:
-		_yaw -= event.relative.x * AppConfig.mouse_sensitivity
-		_pitch = clampf(_pitch - event.relative.y * AppConfig.mouse_sensitivity, -1.42, 1.42)
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and InputController.is_look_active():
+		var sens: float = clampf(AppConfig.mouse_sensitivity, 0.0001, 0.02)
+		_yaw -= event.relative.x * sens
+		_pitch = clampf(_pitch - event.relative.y * sens, -1.42, 1.42)
 		rotation.y = _yaw
 		_head_pivot.rotation.x = _pitch + _recoil_pitch
+		return
 
-	for i in range(ZServerCatalog.WEAPON_ORDER.size()):
-		if event.is_action_pressed("weapon_%d" % (i + 1)):
-			select_weapon(ZServerCatalog.WEAPON_ORDER[i])
+	if not InputController.is_locked():
+		for i in range(ZServerCatalog.WEAPON_ORDER.size()):
+			if event.is_action_pressed("weapon_%d" % (i + 1)):
+				select_weapon(ZServerCatalog.WEAPON_ORDER[i])
+				return
 
 func _physics_process(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
@@ -130,7 +114,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	var sprinting: bool = false
-	if is_alive and not input_blocked and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if is_alive and InputController.is_gameplay_active():
 		var inp: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		sprinting = Input.is_action_pressed("sprint") and inp.y < -0.1
 		var spd: float = SPRINT_SPEED if sprinting else WALK_SPEED
@@ -145,7 +129,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = JUMP_VELOCITY
 
-		if Input.is_action_pressed("fire") and _fire_cooldown <= 0.0:
+		if Input.is_action_pressed("fire") and _fire_cooldown <= 0.0 and InputController.can_fire():
 			_fire_weapon()
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 22.0 * delta)
