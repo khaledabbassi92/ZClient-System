@@ -5,7 +5,7 @@ extends CanvasLayer
 
 var is_open: bool = false
 var _log: RichTextLabel
-var _input: LineEdit
+var _chat_input: LineEdit
 var _panel: PanelContainer
 var _suggest_label: Label
 
@@ -66,11 +66,11 @@ func _build_ui() -> void:
 	col.add_child(_suggest_label)
 
 	_input = LineEdit.new()
-	_input.visible = false
-	_input.placeholder_text = "Message or /command (Tab autocomplete, Enter send, Esc close)"
-	_input.text_submitted.connect(_on_submit)
-	_input.gui_input.connect(_on_input_key)
-	_input.focus_exited.connect(_on_focus_exited)
+	_chat_input.visible = false
+	_chat_input.placeholder_text = "Message or /command (Tab autocomplete, Enter send, Esc close)"
+	_chat_input.text_submitted.connect(_on_submit)
+	_chat_input.gui_chat_input.connect(_on_input_key)
+	_chat_input.focus_exited.connect(_on_focus_exited)
 	col.add_child(_input)
 
 func _input(event: InputEvent) -> void:
@@ -90,12 +90,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _open_chat(prefill: String) -> void:
 	is_open = true
-	_input.visible = true
-	_input.text = prefill
-	_input.caret_column = prefill.length()
+	_chat_input.visible = true
+	_chat_input.text = prefill
+	_chat_input.caret_column = prefill.length()
 	InputController.acquire_lock(InputController.LOCK_CHAT)
 	GameEventBus.chat_focus_changed.emit(true)
-	_input.grab_focus()
+	_chat_input.grab_focus()
 
 func close_chat() -> void:
 	if not is_open:
@@ -104,10 +104,10 @@ func close_chat() -> void:
 
 func _release_chat_state() -> void:
 	is_open = false
-	_input.visible = false
+	_chat_input.visible = false
 	_suggest_label.visible = false
-	if is_instance_valid(_input) and _input.has_focus():
-		_input.release_focus()
+	if is_instance_valid(_input) and _chat_input.has_focus():
+		_chat_input.release_focus()
 	InputController.release_lock(InputController.LOCK_CHAT)
 	GameEventBus.chat_focus_changed.emit(false)
 
@@ -115,7 +115,7 @@ func _on_focus_exited() -> void:
 	call_deferred("_check_lost_focus")
 
 func _check_lost_focus() -> void:
-	if is_open and is_instance_valid(_input) and not _input.has_focus():
+	if is_open and is_instance_valid(_input) and not _chat_input.has_focus():
 		close_chat()
 
 func _on_input_key(event: InputEvent) -> void:
@@ -126,24 +126,24 @@ func _on_input_key(event: InputEvent) -> void:
 			close_chat()
 			get_viewport().set_input_as_handled()
 		KEY_TAB:
-			var txt: String = _input.text
+			var txt: String = _chat_input.text
 			if txt.begins_with("/"):
 				ZServerClient.request_autocomplete(txt)
 			get_viewport().set_input_as_handled()
 		KEY_UP:
 			if not _history.is_empty():
 				_history_idx = clampi(_history_idx + 1, 0, _history.size() - 1)
-				_input.text = _history[_history_idx]
-				_input.caret_column = _input.text.length()
+				_chat_input.text = _history[_history_idx]
+				_chat_input.caret_column = _chat_input.text.length()
 			get_viewport().set_input_as_handled()
 		KEY_DOWN:
 			if _history_idx > 0:
 				_history_idx -= 1
-				_input.text = _history[_history_idx]
-				_input.caret_column = _input.text.length()
+				_chat_input.text = _history[_history_idx]
+				_chat_input.caret_column = _chat_input.text.length()
 			else:
 				_history_idx = -1
-				_input.text = ""
+				_chat_input.text = ""
 			get_viewport().set_input_as_handled()
 
 func _on_submit(raw: String) -> void:
@@ -162,8 +162,8 @@ func _on_autocomplete(suggestions: Array) -> void:
 		_suggest_label.visible = false
 		return
 	if suggestions.size() == 1:
-		_input.text = String(suggestions[0])
-		_input.caret_column = _input.text.length()
+		_chat_input.text = String(suggestions[0])
+		_chat_input.caret_column = _chat_input.text.length()
 		_suggest_label.visible = false
 	else:
 		_suggest_label.visible = true
