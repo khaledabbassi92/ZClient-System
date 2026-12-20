@@ -19,10 +19,15 @@ run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
+
 [autoload]
 
 AppConfig="*res://scripts/autoload/app_config.gd"
 GameEventBus="*res://scripts/autoload/game_event_bus.gd"
+InputController="*res://scripts/autoload/input_controller.gd"
 ZServerClient="*res://scripts/autoload/zserver_client.gd"
 HorrorAudio="*res://scripts/autoload/horror_audio.gd"
 WorldSyncManager="*res://scripts/autoload/world_sync_manager.gd"
