@@ -1,45 +1,39 @@
-# ZServer Quarantine Client (Godot 4.3+)
+# AEGIS Quarantine: Godot client
 
-Ready-to-run multiplayer Godot 4.3+ client wired directly to
-[`khaledabbassi92/ZServer-Engine`](https://github.com/khaledabbassi92/ZServer-Engine).
+Server-authoritative horror client for ZServer. Built and tested with **Godot 4.4.1** (GL Compatibility renderer). No art or audio assets: capsules and procedurally generated sound.
 
-## Quickstart
-
-1. Start the Rust central server:
-   ```bash
-   cargo run -p zs-server
-   ```
-   Default endpoints: HTTP/WS `http://127.0.0.1:8090` and `ws://127.0.0.1:8090/ws`.
-
-2. Unzip this archive, open **Godot 4.3+**, click **Import**, select `project.godot`, and press **Play (F5)**.
-
-3. To test multiple clients on one machine:
-   - Run multiple instances via Godot's **Debug -> Customize Run Instances** (enable 2–4 instances), OR export a build and run alongside the editor.
-   - Register distinct accounts on the Containment Terminal screen (e.g. `alpha`, `bravo`) and click **Deploy**.
+## Run it
+1. Start the server (from the ZServer folder): set `AEGIS_TOKEN_SECRET` to a long random string, then `cargo run -p zs-server`.
+2. Open this folder in Godot 4.4+ (Import, then select `project.godot`) and press **F5**.
+3. First time on a fresh server: use **CLAIM OVERSEER** once. After that, **REGISTER NEW OPERATIVE** for more accounts. Run several copies of the game to test multiplayer.
+Different server: type it into the "server" field on the login screen, or run with `-- --server=host:port`.
 
 ## Controls
+WASD move, Shift sprint, mouse aim, LMB fire, 1-5 weapon, F flashlight, Enter/T chat, `/` command, Tab scoreboard, Esc pause, F3 net debug, F10 staff console (staff accounts only).
+Chat: anything starting with `/` is a server command (Up/Down history, Tab autocomplete). Local-only: `/clear /fx 0-2 /volume 0-100 /debug /netsim <ms> <jitter>`.
 
-| Action | Key |
-| :--- | :--- |
-| Move / Strafe | `W A S D` |
-| Sprint / Jump | `Shift` / `Space` |
-| Fire / Melee | `Left Mouse` |
-| Switch Weapons | `1` `2` `3` `4` `5` (M9, MK18, M24, M320, K-Bar) |
-| Open Radio Chat | `T` or `Enter` |
-| Open Command Prompt (`/`) | `/` |
-| Server Autocomplete | `Tab` (while chat/command is open) |
-| Command History | `Up` / `Down` |
-| Pause / Audio Mixer | `Esc` |
+## How sync works
+- **Snapshots** arrive 20x/s. They are buffered and drawn ~100 ms in the past, interpolated between two snapshots. The delay widens automatically when the network is jittery (`ClockSync`).
+- **Your movement** is predicted locally (no input lag) and sent to the server at up to 20 Hz, only when it changed. If the server ignores you (it silently drops moves >12 units away), `Reconciler` notices and resyncs.
+- **Other players** get a small low-pass filter, because the server only moves a player when that player's packet arrives, so raw snapshot positions advance unevenly.
+- **Send budget:** the server allows 30 messages/s per account across everything. `Net` keeps its own token bucket: shots/chat/commands are queued, movement is dropped first.
+- **Shooting:** the client picks the target, the server decides if it hit.
 
-## Sync Philosophy (Zero Overhead)
+## Layout (reuse points)
+- `scripts/autoload/`: `Cfg` (all tunables), `Bus` (events), `Session`, `Net` (HTTP+WebSocket), `WorldSync` (snapshots, clock), `HorrorAudio`.
+- `scripts/core/`: pure logic with no scene dependencies (budget, buffer, clock, reconciler, target picker, message routing, audio synthesis).
+- `scripts/game/`: `Avatar`, `WorldView`, `LocalPlayer`. `scripts/ui/`: HUD, `ChatPanel`, `AdminPanel`, theme, post effect. `scripts/screens/`: one script per screen.
 
-- **Instant local movement**: Input moves your capsule on the very next physics frame.
-- **20 Hz throttled intents**: `move_intent` is sent at `20 Hz` only when position or aim actually changes.
-- **Lightweight drift snap**: Local position only snaps if authoritative server position drifts by more than `2.5 m`.
-- **Direct remote snapshot updates**: `remote_blend_factor = 0` (`0.0` snaps straight to latest server tick with zero buffering latency; raise slightly to `0.25`–`0.35` only if desired).
+## Adding real models and animations
+Nothing outside `Avatar` knows the body is a capsule. Call `avatar.attach_model(preload("res://your_model.tscn"))`. If the model has an `AnimationPlayer` with clips named `idle, walk, run, attack, hit, death`, they play automatically. Real sounds: put a stream in `HorrorAudio.streams["groan"]` (etc.) before it finishes loading.
 
-## Swapping Future 3D Models, Animations & Audio
+## Horror audio
+Layers (drone, tension, heartbeat, breathing) are mixed continuously from a danger value (nearest zombies, count, wave phase, low health, hive alerts). Whispers and creaks are placed around you at random; nearby zombies groan from their real positions.
 
-- **Player / Zombie Models**: Open `remote_player.gd` or `zombie_entity.gd`. Replace the capsule mesh created inside `VisualMount` with your `.glb` / `PackedScene`. Keep `HitboxHead` and `HitboxBody` intact for accurate headshot raycasts.
-- **Animations**: Attach your `AnimationTree` controller to `VisualMount` and extend `scripts/entities/animation_bridge.gd`. All network events (`set_locomotion`, `trigger_fire`, `trigger_hit`, `trigger_attack`, `trigger_death`, `set_rallied`) are already wired.
-- **Audio Assets**: Call `HorrorAudio.register_override_stream("mk18_fire", preload("res://audio/mk18.wav"))` to replace any procedural cue with recorded Foley—all Godot audio buses (`HorrorAmbience`, `Heartbeat`, `Weapons`, `DiegeticSFX`, `Comms`) remain intact.
+## Performance
+Pooled avatars with shared meshes/materials, no shadows or glow, entities created only when a new snapshot arrives, far entities culled, menus capped at 60 fps, three screen-effect levels (Off / Light / Full) in Settings.
+
+## Tests (optional, need a running server for the last three)
+`godot --headless --path . --script res://test/unit_tests.gd`
+`godot --headless --path . res://test/ui_flow.tscn`
+`godot --headless --path . res://test/bot.tscn -- --name=bot1 --mode=circle|hunter --duration=30`
