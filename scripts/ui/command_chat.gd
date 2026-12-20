@@ -65,13 +65,13 @@ func _build_ui() -> void:
 	_suggest_label.modulate = Color(0.95, 0.68, 0.24)
 	col.add_child(_suggest_label)
 
-	_input = LineEdit.new()
+	_chat_input = LineEdit.new()
 	_chat_input.visible = false
 	_chat_input.placeholder_text = "Message or /command (Tab autocomplete, Enter send, Esc close)"
 	_chat_input.text_submitted.connect(_on_submit)
-	_chat_input.gui_chat_input.connect(_on_input_key)
+	_chat_input.gui_input.connect(_on_input_key)
 	_chat_input.focus_exited.connect(_on_focus_exited)
-	col.add_child(_input)
+	col.add_child(_chat_input)
 
 func _input(event: InputEvent) -> void:
 	if is_open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -106,7 +106,7 @@ func _release_chat_state() -> void:
 	is_open = false
 	_chat_input.visible = false
 	_suggest_label.visible = false
-	if is_instance_valid(_input) and _chat_input.has_focus():
+	if is_instance_valid(_chat_input) and _chat_input.has_focus():
 		_chat_input.release_focus()
 	InputController.release_lock(InputController.LOCK_CHAT)
 	GameEventBus.chat_focus_changed.emit(false)
