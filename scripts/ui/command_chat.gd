@@ -23,8 +23,13 @@ func _ready() -> void:
 	GameEventBus.server_error_received.connect(_on_error)
 	_append("[color=#7c8798]Radio link online. Press T to talk or / to run commands (Tab autocompletes).[/color]")
 
+func _exit_tree() -> void:
+	if is_open:
+		_release_chat_state()
+
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_panel.position = Vector2(24, -310)
 	_panel.custom_minimum_size = Vector2(490, 236)
@@ -41,10 +46,12 @@ func _build_ui() -> void:
 	add_child(_panel)
 
 	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 6)
 	_panel.add_child(col)
 
 	_log = RichTextLabel.new()
+	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_log.bbcode_enabled = true
 	_log.scroll_following = true
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -52,6 +59,7 @@ func _build_ui() -> void:
 	col.add_child(_log)
 
 	_suggest_label = Label.new()
+	_suggest_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_suggest_label.visible = false
 	_suggest_label.add_theme_font_size_override("font_size", 11)
 	_suggest_label.modulate = Color(0.95, 0.68, 0.24)
@@ -62,10 +70,16 @@ func _build_ui() -> void:
 	_input.placeholder_text = "Message or /command (Tab autocomplete, Enter send, Esc close)"
 	_input.text_submitted.connect(_on_submit)
 	_input.gui_input.connect(_on_input_key)
+	_input.focus_exited.connect(_on_focus_exited)
 	col.add_child(_input)
 
+func _input(event: InputEvent) -> void:
+	if is_open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		close_chat()
+		get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
-	if is_open:
+	if is_open or InputController.has_lock(InputController.LOCK_PAUSE):
 		return
 	if event.is_action_pressed("chat_open"):
 		_open_chat("")
@@ -79,22 +93,37 @@ func _open_chat(prefill: String) -> void:
 	_input.visible = true
 	_input.text = prefill
 	_input.caret_column = prefill.length()
-	_input.grab_focus()
+	InputController.acquire_lock(InputController.LOCK_CHAT)
 	GameEventBus.chat_focus_changed.emit(true)
+	_input.grab_focus()
 
-func _close_chat() -> void:
+func close_chat() -> void:
+	if not is_open:
+		return
+	_release_chat_state()
+
+func _release_chat_state() -> void:
 	is_open = false
 	_input.visible = false
 	_suggest_label.visible = false
-	_input.release_focus()
+	if is_instance_valid(_input) and _input.has_focus():
+		_input.release_focus()
+	InputController.release_lock(InputController.LOCK_CHAT)
 	GameEventBus.chat_focus_changed.emit(false)
+
+func _on_focus_exited() -> void:
+	call_deferred("_check_lost_focus")
+
+func _check_lost_focus() -> void:
+	if is_open and is_instance_valid(_input) and not _input.has_focus():
+		close_chat()
 
 func _on_input_key(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed):
 		return
 	match event.keycode:
 		KEY_ESCAPE:
-			_close_chat()
+			close_chat()
 			get_viewport().set_input_as_handled()
 		KEY_TAB:
 			var txt: String = _input.text
