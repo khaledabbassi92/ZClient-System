@@ -98,6 +98,7 @@ func save_settings() -> void:
 	cfg.set_value("net", "remote_blend_factor", remote_blend_factor)
 	cfg.set_value("rig", "fov", default_fov)
 	cfg.set_value("rig", "sensitivity", mouse_sensitivity)
+	cfg.set_value("rig", "enable_crt_overlay", enable_crt_overlay)
 	for bus_name in bus_gains.keys():
 		cfg.set_value("audio", bus_name, float(bus_gains[bus_name]))
 	cfg.save(SETTINGS_PATH)
@@ -112,5 +113,6 @@ func load_settings() -> void:
 	remote_blend_factor = float(cfg.get_value("net", "remote_blend_factor", remote_blend_factor))
 	default_fov = float(cfg.get_value("rig", "fov", default_fov))
 	mouse_sensitivity = float(cfg.get_value("rig", "sensitivity", mouse_sensitivity))
+	enable_crt_overlay = bool(cfg.get_value("rig", "enable_crt_overlay", enable_crt_overlay))
 	for bus_name in bus_gains.keys():
 		bus_gains[bus_name] = float(cfg.get_value("audio", bus_name, bus_gains[bus_name]))

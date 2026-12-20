@@ -287,11 +287,12 @@ func _handle_packet(raw: String) -> void:
 			GameEventBus.autocomplete_received.emit(msg.get("suggestions", []))
 		"transfer_ticket":
 			var target_id: String = String(msg.get("to_server_id", ""))
-			var endpoint: String = String(msg.get("endpoint", ""))
+			var endpoint: String = String(msg.get("endpoint", "")).strip_edges()
 			var ticket: String = String(msg.get("ticket", ""))
 			GameEventBus.transfer_ticket_received.emit(target_id, endpoint, ticket)
-			if ticket != "" and endpoint != "":
-				token = ticket
+			if endpoint == "" or endpoint.begins_with("0.0.0.0") or endpoint.begins_with("[::]") or endpoint.begins_with("::"):
+				GameEventBus.server_error_received.emit("Transfer aborted: shard `%s` advertised unreachable endpoint `%s`." % [target_id, endpoint])
+			elif ticket != "":
 				connect_ws(AppConfig.derive_ws_url(endpoint))
 		"kicked":
 			_manual_disconnect = true

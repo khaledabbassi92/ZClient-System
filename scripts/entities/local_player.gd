@@ -190,4 +190,5 @@ func _fire_weapon() -> void:
 				claim_headshot = true
 
 	GameEventBus.local_player_fired.emit(current_weapon_id, _muzzle_light.global_position)
-	ZServerClient.send_fire_intent(current_weapon_id, aim_dir, target_id, claim_headshot)
+	if target_id > 0:
+		ZServerClient.send_fire_intent(current_weapon_id, aim_dir, target_id, claim_headshot)

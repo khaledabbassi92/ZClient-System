@@ -11,6 +11,7 @@ var _visual_root: Node3D = null
 var _accent_material: StandardMaterial3D = null
 var _base_color: Color = Color.WHITE
 var _flash_timer: float = 0.0
+var _rallied: bool = false
 
 func setup(visual_root: Node3D, accent_material: StandardMaterial3D = null) -> void:
 	_visual_root = visual_root
@@ -23,7 +24,7 @@ func _process(delta: float) -> void:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0 and _accent_material != null:
 			_accent_material.albedo_color = _base_color
-			_accent_material.emission_energy_multiplier = 0.35
+			_accent_material.emission_energy_multiplier = 1.15 if _rallied else 0.35
 
 func set_locomotion(speed: float, grounded: bool, sprinting: bool) -> void:
 	locomotion_updated.emit(speed, grounded, sprinting)
@@ -52,5 +53,6 @@ func trigger_death() -> void:
 	action_triggered.emit("death")
 
 func set_rallied(active: bool) -> void:
+	_rallied = active
 	if _accent_material != null and _flash_timer <= 0.0:
 		_accent_material.emission_energy_multiplier = 1.15 if active else 0.35

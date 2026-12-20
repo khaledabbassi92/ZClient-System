@@ -143,32 +143,35 @@ func _on_autocomplete(suggestions: Array) -> void:
 			preview.append(String(suggestions[i]))
 		_suggest_label.text = "Suggestions: " + "  ·  ".join(preview)
 
+static func _esc(text: String) -> String:
+	return text.replace("[", "[lb]")
+
 func _on_chat(sender: String, primary_tag: Variant, staff_tag: Variant, msg: String) -> void:
 	var tags: String = ""
 	if staff_tag != null and String(staff_tag) != "":
-		tags += "[color=#ef4444][%s][/color] " % String(staff_tag)
+		tags += "[color=#ef4444][lb]%s][/color] " % _esc(String(staff_tag))
 	if primary_tag != null and String(primary_tag) != "":
-		tags += "[color=#d97706][%s][/color] " % String(primary_tag)
-	_append("%s[b]%s[/b]: %s" % [tags, sender, msg])
+		tags += "[color=#d97706][lb]%s][/color] " % _esc(String(primary_tag))
+	_append("%s[b]%s[/b]: %s" % [tags, _esc(sender), _esc(msg)])
 
 func _on_announcement(actor: String, msg: String) -> void:
-	_append("[color=#f59e0b][b]BROADCAST (%s):[/b] %s[/color]" % [actor, msg])
+	_append("[color=#f59e0b][b]BROADCAST (%s):[/b] %s[/color]" % [_esc(actor), _esc(msg)])
 
 func _on_hive_alert(wave: int, event_name: Variant, warnings: Array) -> void:
 	if event_name != null and String(event_name) != "":
-		_append("[color=#dc2626][b]WAVE %d EVENT:[/b] %s[/color]" % [wave, String(event_name)])
+		_append("[color=#dc2626][b]WAVE %d EVENT:[/b] %s[/color]" % [wave, _esc(String(event_name))])
 	for w in warnings:
-		_append("[color=#d97706]%s[/color]" % String(w))
+		_append("[color=#d97706]%s[/color]" % _esc(String(w)))
 
 func _on_command_result(output: Dictionary) -> void:
 	var ok: bool = bool(output.get("ok", true))
 	var dry: bool = bool(output.get("dry_run", false))
 	var col: String = "#f59e0b" if dry else ("#34d399" if ok else "#f87171")
 	for line in output.get("lines", []):
-		_append("[color=%s]%s[/color]" % [col, String(line)])
+		_append("[color=%s]%s[/color]" % [col, _esc(String(line))])
 
 func _on_error(msg: String) -> void:
-	_append("[color=#f87171]ERROR: %s[/color]" % msg)
+	_append("[color=#f87171]ERROR: %s[/color]" % _esc(msg))
 
 func _append(bbcode: String) -> void:
 	_log.append_text(bbcode + "\n")

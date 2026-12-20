@@ -7,6 +7,7 @@ var _wave_label: Label
 var _meta_label: Label
 var _alert_label: Label
 var _weapon_label: Label
+var _downed_label: Label
 var _crosshair_hit: ColorRect
 var _vignette_mat: ShaderMaterial
 var _pause_panel: PanelContainer
@@ -107,6 +108,18 @@ func _build_hud() -> void:
 	_weapon_label.text = "MK18 Containment Carbine  [1-5]"
 	add_child(_weapon_label)
 
+	# Center-bottom downed banner
+	_downed_label = Label.new()
+	_downed_label.visible = false
+	_downed_label.set_anchors_preset(Control.PRESET_CENTER)
+	_downed_label.position = Vector2(-240, 38)
+	_downed_label.custom_minimum_size = Vector2(480, 0)
+	_downed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_downed_label.add_theme_font_size_override("font_size", 18)
+	_downed_label.modulate = Color(0.96, 0.28, 0.24)
+	_downed_label.text = "OPERATOR DOWNED — AWAITING WAVE RESET"
+	add_child(_downed_label)
+
 func _build_pause_menu() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.visible = false
@@ -176,6 +189,7 @@ func _toggle_pause() -> void:
 
 func _disconnect_to_menu() -> void:
 	AppConfig.save_settings()
+	WorldSyncManager.clear_entities()
 	ZServerClient.disconnect_ws()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
@@ -194,8 +208,13 @@ func _process(delta: float) -> void:
 
 func _on_snapshot(snap: Dictionary) -> void:
 	var wave: int = int(snap.get("wave_number", 0))
-	var phase: String = String(snap.get("phase", "lobby")).replace("_", " ").to_upper()
-	_wave_label.text = "WAVE %d  ·  %s" % [wave, phase]
+	var phase_raw: String = String(snap.get("phase", "lobby")).to_lower()
+	var phase: String = phase_raw.replace("_", " ").to_upper()
+	var remaining: int = int(ceil(maxf(0.0, float(snap.get("phase_remaining_secs", 0.0)))))
+	if phase_raw == "intermission" and remaining > 0:
+		_wave_label.text = "WAVE %d  ·  INTERMISSION (%ds)" % [wave, remaining]
+	else:
+		_wave_label.text = "WAVE %d  ·  %s" % [wave, phase]
 	_meta_label.text = "Zombies: %d  ·  Players: %d  ·  %d ms  ·  Tick %d" % [
 		int(snap.get("alive_zombies", 0)),
 		int(snap.get("alive_players", 0)),
@@ -205,8 +224,10 @@ func _on_snapshot(snap: Dictionary) -> void:
 	for p in snap.get("players", []):
 		if p is Dictionary and String(p.get("account_id", "")) == ZServerClient.account_id:
 			var hp: int = int(round(float(p.get("hp", 100.0))))
-			_hp_label.text = "%d HP" % hp
-			_hp_label.modulate = Color(0.95, 0.25, 0.25) if hp <= 30 else Color(0.95, 0.96, 0.98)
+			var alive: bool = bool(p.get("alive", true))
+			_hp_label.text = "%d HP" % hp if alive else "DOWNED"
+			_hp_label.modulate = Color(0.95, 0.25, 0.25) if (hp <= 30 or not alive) else Color(0.95, 0.96, 0.98)
+			_downed_label.visible = not alive
 
 func _on_combat_result(hit: Dictionary, _xp: Variant) -> void:
 	if String(hit.get("shooter_id", "")) != ZServerClient.account_id:
@@ -225,10 +246,18 @@ func _on_weapon_changed(weapon_id: String) -> void:
 	var w: Dictionary = ZServerCatalog.get_weapon(weapon_id)
 	_weapon_label.text = "%s  [1-5]" % String(w.get("display_name", weapon_id))
 
-func _on_hive_alert(_wave: int, _event_name: Variant, warnings: Array) -> void:
-	if not warnings.is_empty():
-		_alert_label.text = String(warnings[0])
-		_alert_timer = 7.5
+func _on_hive_alert(wave: int, event_name: Variant, warnings: Array) -> void:
+	var parts: Array[String] = []
+	if event_name != null and String(event_name) != "":
+		parts.append("WAVE %d EVENT: %s" % [wave, String(event_name)])
+	for w in warnings:
+		var txt: String = String(w).strip_edges()
+		if txt != "":
+			parts.append(txt)
+	if not parts.is_empty():
+		_alert_label.text = "\n".join(parts)
+		_alert_timer = 8.5
 
 func _on_kicked(_reason: String) -> void:
+	WorldSyncManager.clear_entities()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
