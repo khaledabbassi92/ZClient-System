@@ -154,7 +154,7 @@ func _on_submit(raw: String) -> void:
 			_history.pop_back()
 		_history_idx = -1
 		ZServerClient.send_chat(txt)
-	_close_chat()
+	close_chat()
 
 func _on_autocomplete(suggestions: Array) -> void:
 	_suggestions = suggestions
