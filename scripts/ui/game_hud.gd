@@ -229,9 +229,10 @@ func _on_snapshot(snap: Dictionary) -> void:
 	for p in snap.get("players", []):
 		if p is Dictionary and String(p.get("account_id", "")) == ZServerClient.account_id:
 			var hp: int = int(round(float(p.get("hp", 100.0))))
+			var max_hp: int = maxi(1, int(round(float(p.get("max_hp", 100.0)))))
 			var alive: bool = bool(p.get("alive", true))
-			_hp_label.text = "%d HP" % hp if alive else "DOWNED"
-			_hp_label.modulate = Color(0.95, 0.25, 0.25) if (hp <= 30 or not alive) else Color(0.95, 0.96, 0.98)
+			_hp_label.text = "%d / %d HP" % [hp, max_hp] if alive else "DOWNED"
+			_hp_label.modulate = Color(0.95, 0.25, 0.25) if (hp <= max_hp * 0.3 or not alive) else Color(0.95, 0.96, 0.98)
 			_downed_label.visible = not alive
 
 func _on_combat_result(hit: Dictionary, _xp: Variant) -> void:
