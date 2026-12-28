@@ -47,6 +47,9 @@ func _register_input_actions() -> void:
 	_ensure_key_action("jump", [KEY_SPACE])
 	_ensure_key_action("chat_open", [KEY_T])
 	_ensure_key_action("command_open", [KEY_SLASH])
+	_ensure_key_action("interact_crate", [KEY_E])
+	_ensure_key_action("toggle_sector", [KEY_B])
+	_ensure_key_action("respawn", [KEY_R])
 	_ensure_key_action("toggle_menu", [KEY_ESCAPE])
 	_ensure_key_action("weapon_1", [KEY_1])
 	_ensure_key_action("weapon_2", [KEY_2])
@@ -80,15 +83,38 @@ func apply_all_bus_gains() -> void:
 	for bus_name in bus_gains.keys():
 		set_bus_gain(bus_name, float(bus_gains[bus_name]))
 
+func derive_http_url(raw_url: String) -> String:
+	var clean: String = raw_url.strip_edges().trim_suffix("/")
+	if clean == "":
+		return "http://127.0.0.1:8090"
+	if clean.begins_with("wss://"):
+		clean = "https://" + clean.substr(6)
+	elif clean.begins_with("ws://"):
+		clean = "http://" + clean.substr(5)
+	elif not clean.begins_with("http://") and not clean.begins_with("https://"):
+		clean = "http://" + clean
+	if clean.ends_with("/ws"):
+		clean = clean.substr(0, clean.length() - 3)
+	return clean.trim_suffix("/")
+
 func derive_ws_url(http_url: String) -> String:
-	var clean: String = http_url.strip_edges().trim_suffix("/")
-	if clean.begins_with("https://"):
-		return "wss://" + clean.substr(8) + "/ws"
-	if clean.begins_with("http://"):
-		return "ws://" + clean.substr(7) + "/ws"
-	if clean.begins_with("ws://") or clean.begins_with("wss://"):
-		return clean if clean.ends_with("/ws") else clean + "/ws"
-	return "ws://" + clean + "/ws"
+	var base: String = derive_http_url(http_url)
+	if base.begins_with("https://"):
+		return "wss://" + base.substr(8) + "/ws"
+	return "ws://" + base.substr(7) + "/ws"
+
+func is_ws_transfer_endpoint(endpoint: String) -> bool:
+	var clean: String = endpoint.strip_edges()
+	if clean == "":
+		return false
+	if clean.contains("0.0.0.0") or clean.contains("[::]"):
+		return false
+	return (
+		clean.begins_with("http://")
+		or clean.begins_with("https://")
+		or clean.begins_with("ws://")
+		or clean.begins_with("wss://")
+	)
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()

@@ -10,3 +10,12 @@ dist/
 build/
 *.egg-info/
 .godot/
+# Godot 4+ cache and generated files
+*.translation
+*.tmp
+# Export / local editor files
+export_presets.cfg
+.import/
+# OS / environment
+.DS_Store
+Thumbs.db

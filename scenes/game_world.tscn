@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/quarantine_arena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/entities/local_player.tscn" id="2_lp"]
 [ext_resource type="Script" path="res://scripts/ui/game_hud.gd" id="3_hud"]
 [ext_resource type="Script" path="res://scripts/ui/command_chat.gd" id="4_chat"]
+[ext_resource type="Script" path="res://scripts/ui/sector_terminal.gd" id="5_sector"]
 
 [node name="GameWorld" type="Node3D"]
 
@@ -20,3 +21,7 @@ script = ExtResource("3_hud")
 [node name="CommandChat" type="CanvasLayer" parent="."]
 layer = 2
 script = ExtResource("4_chat")
+
+[node name="SectorTerminal" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("5_sector")
