@@ -61,6 +61,10 @@ func _connect_bus_events() -> void:
 	GameEventBus.announcement_received.connect(_on_announcement)
 	GameEventBus.command_result_received.connect(_on_command_result)
 	GameEventBus.threat_proximity_changed.connect(_on_threat_changed)
+	GameEventBus.crate_claimed.connect(_on_crate_claimed)
+	GameEventBus.loot_dropped.connect(_on_loot_dropped)
+	GameEventBus.wallet_updated.connect(_on_wallet_updated)
+	GameEventBus.death_summary_received.connect(_on_death_summary)
 
 # --- Public Swappable Asset API ---
 
@@ -201,6 +205,21 @@ func _on_command_result(output: Dictionary) -> void:
 	var ok: bool = bool(output.get("ok", true))
 	play_cue("cmd_ok" if ok else "cmd_err", "Comms", -6.0, 0.02)
 
+func _on_crate_claimed(_crate_id: int, _cash: int, _item_id: Variant, _qty: int) -> void:
+	play_cue("crate_claim", "DiegeticSFX", -2.5, 0.03)
+
+func _on_loot_dropped(_item_id: String, _display_name: String, _qty: int, _cash: int, bag_full: bool) -> void:
+	play_cue("cmd_err" if bag_full else "loot_drop", "DiegeticSFX", -4.5, 0.04)
+
+func _on_wallet_updated(_banked: int, _carried: int, delta_banked: int, _delta_carried: int, reason: String) -> void:
+	if reason == "init" or reason == "sync":
+		return
+	if delta_banked > 0:
+		play_cue("cash_bank", "Comms", -3.5, 0.02)
+
+func _on_death_summary(_mode: String, _carried_lost: int, _repair_fee: int, _items_lost: Array, _dur_lost: int) -> void:
+	play_cue("death_sting", "DiegeticSFX", -1.5, 0.02)
+
 # --- Pre-baked Procedural AudioStreamWAV Synthesis ---
 
 func _prebake_cues() -> void:
@@ -221,6 +240,10 @@ func _prebake_cues() -> void:
 	_cues["cmd_err"] = _synth_tone_burst(0.14, 240.0, 175.0, 0.65)
 	_cues["hive_horn"] = _synth_hive_horn(1.35)
 	_cues["chamber_drip"] = _synth_tone_burst(0.12, 1180.0, 2100.0, 0.35)
+	_cues["crate_claim"] = _synth_tone_burst(0.18, 520.0, 1040.0, 0.65)
+	_cues["loot_drop"] = _synth_tone_burst(0.11, 680.0, 960.0, 0.50)
+	_cues["cash_bank"] = _synth_tone_burst(0.15, 880.0, 1320.0, 0.55)
+	_cues["death_sting"] = _synth_thump(0.55, 110.0, 32.0, 0.95)
 
 func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var pcm := PackedByteArray()

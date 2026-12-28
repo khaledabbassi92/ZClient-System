@@ -1,7 +1,7 @@
 extends Node3D
-## Pooled infected capsule scaled & tinted per ZServer-Engine archetype.
-## Separate HitboxHead and HitboxBody Area3Ds enable accurate headshot raycasts
-## before real 3D zombie meshes & animations are dropped into VisualMount.
+## Pooled infected entity scaled & tinted per ZServer-Engine archetype.
+## Hitbox Area3Ds explicitly disable input_ray_pickable and monitoring so
+## nearby zombies can never intercept mouse events or cause picking stalls.
 
 var entity_id: int = -1
 var archetype_id: String = ""
@@ -21,6 +21,8 @@ var _hitbox_body: Area3D
 var _hitbox_head: Area3D
 var _anim_bridge: AnimationBridge
 var _initialized: bool = false
+var _last_hp_int: int = -1
+var _last_max_hp_int: int = -1
 
 func _ready() -> void:
 	_build_nodes()
@@ -31,9 +33,9 @@ func _build_nodes() -> void:
 	add_child(_visual_mount)
 
 	_body_mat = StandardMaterial3D.new()
-	_body_mat.roughness = 0.72
+	_body_mat.roughness = 0.78
 	_body_mat.emission_enabled = true
-	_body_mat.emission_energy_multiplier = 0.35
+	_body_mat.emission_energy_multiplier = 0.30
 
 	_body_mesh = MeshInstance3D.new()
 	_body_mesh.material_override = _body_mat
@@ -41,10 +43,10 @@ func _build_nodes() -> void:
 
 	if _shared_head_mat == null:
 		_shared_head_mat = StandardMaterial3D.new()
-		_shared_head_mat.albedo_color = Color(0.95, 0.88, 0.82)
+		_shared_head_mat.albedo_color = Color(0.86, 0.80, 0.76)
 		_shared_head_mat.emission_enabled = true
-		_shared_head_mat.emission = Color(0.95, 0.25, 0.2)
-		_shared_head_mat.emission_energy_multiplier = 0.55
+		_shared_head_mat.emission = Color(0.92, 0.16, 0.16)
+		_shared_head_mat.emission_energy_multiplier = 0.65
 
 	if _shared_rally_mesh == null:
 		_shared_rally_mesh = TorusMesh.new()
@@ -53,16 +55,15 @@ func _build_nodes() -> void:
 
 	if _shared_rally_mat == null:
 		_shared_rally_mat = StandardMaterial3D.new()
-		_shared_rally_mat.albedo_color = Color(0.75, 0.28, 1.0)
+		_shared_rally_mat.albedo_color = Color(0.85, 0.14, 0.18)
 		_shared_rally_mat.emission_enabled = true
-		_shared_rally_mat.emission = Color(0.75, 0.28, 1.0)
-		_shared_rally_mat.emission_energy_multiplier = 1.6
+		_shared_rally_mat.emission = Color(0.90, 0.16, 0.20)
+		_shared_rally_mat.emission_energy_multiplier = 1.4
 
 	_head_mesh = MeshInstance3D.new()
 	_head_mesh.material_override = _shared_head_mat
 	_visual_mount.add_child(_head_mesh)
 
-	# Synapse rally aura ring
 	_rally_ring = MeshInstance3D.new()
 	_rally_ring.mesh = _shared_rally_mesh
 	_rally_ring.position = Vector3(0, 0.08, 0)
@@ -70,20 +71,28 @@ func _build_nodes() -> void:
 	_rally_ring.material_override = _shared_rally_mat
 	add_child(_rally_ring)
 
+	# input_ray_pickable=false & monitoring=false keeps hit raycasts fast and mouse-safe
 	_hitbox_body = Area3D.new()
 	_hitbox_body.name = "HitboxBody"
+	_hitbox_body.input_ray_pickable = false
+	_hitbox_body.monitoring = false
+	_hitbox_body.monitorable = true
 	_hitbox_body.set_meta("hit_zone", "body")
 	add_child(_hitbox_body)
 
 	_hitbox_head = Area3D.new()
 	_hitbox_head.name = "HitboxHead"
+	_hitbox_head.input_ray_pickable = false
+	_hitbox_head.monitoring = false
+	_hitbox_head.monitorable = true
 	_hitbox_head.set_meta("hit_zone", "head")
 	add_child(_hitbox_head)
 
 	_hp_label = Label3D.new()
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_hp_label.font_size = 28
-	_hp_label.outline_size = 6
+	_hp_label.font_size = 24
+	_hp_label.outline_size = 2
+	_hp_label.pixel_size = 0.0045
 	add_child(_hp_label)
 
 	_anim_bridge = AnimationBridge.new()
@@ -96,10 +105,10 @@ func _configure_archetype(aid: String) -> void:
 	var spec: Dictionary = ZServerCatalog.get_archetype_visual(aid)
 	var h: float = float(spec.get("height", 1.8))
 	var r: float = float(spec.get("radius", 0.42))
-	var col: Color = spec.get("color", Color(0.6, 0.8, 0.1))
+	var col: Color = spec.get("color", Color(0.75, 0.18, 0.18))
 
-	_body_mat.albedo_color = col.darkened(0.28)
-	_body_mat.emission = col
+	_body_mat.albedo_color = col.darkened(0.45)
+	_body_mat.emission = col.darkened(0.15)
 	_anim_bridge.setup(_visual_mount, _body_mat)
 
 	var cached: Dictionary = _get_or_create_archetype_resources(aid, h, r)
@@ -112,16 +121,13 @@ func _configure_archetype(aid: String) -> void:
 	_head_mesh.mesh = cached["head_mesh"]
 	_head_mesh.position = Vector3(0, head_y, 0)
 
-	_hp_label.position = Vector3(0, h + 0.35, 0)
+	_hp_label.position = Vector3(0, h + 0.34, 0)
 	_rally_ring.scale = Vector3(r * 2.2, 1.0, r * 2.2)
 
-	# Reuse existing CollisionShape3D nodes when reconfiguring pooled entities
 	var bcol: CollisionShape3D
 	if _hitbox_body.get_child_count() > 0 and _hitbox_body.get_child(0) is CollisionShape3D:
 		bcol = _hitbox_body.get_child(0) as CollisionShape3D
 	else:
-		for c in _hitbox_body.get_children():
-			c.queue_free()
 		bcol = CollisionShape3D.new()
 		_hitbox_body.add_child(bcol)
 	bcol.shape = cached["body_shape"]
@@ -131,8 +137,6 @@ func _configure_archetype(aid: String) -> void:
 	if _hitbox_head.get_child_count() > 0 and _hitbox_head.get_child(0) is CollisionShape3D:
 		hcol = _hitbox_head.get_child(0) as CollisionShape3D
 	else:
-		for c in _hitbox_head.get_children():
-			c.queue_free()
 		hcol = CollisionShape3D.new()
 		_hitbox_head.add_child(hcol)
 	hcol.shape = cached["head_shape"]
@@ -191,13 +195,17 @@ func apply_snapshot(z: Dictionary, blend_factor: float) -> void:
 
 	var hp: float = float(z.get("hp", 0.0))
 	var max_hp: float = maxf(1.0, float(z.get("max_hp", 1.0)))
-	var codename: String = String(z.get("codename", aid))
+	var hp_i: int = int(ceil(hp))
+	var max_i: int = int(round(max_hp))
 	var rallied: bool = bool(z.get("rallied", false))
 
 	_rally_ring.visible = rallied
 	_anim_bridge.set_rallied(rallied)
-	_hp_label.text = "%s  %d/%d" % [codename, int(ceil(hp)), int(round(max_hp))]
-	_hp_label.modulate = Color(1.0, 0.45, 0.45) if hp < max_hp * 0.4 else Color(0.92, 0.94, 0.96)
+	if hp_i != _last_hp_int or max_i != _last_max_hp_int:
+		_last_hp_int = hp_i
+		_last_max_hp_int = max_i
+		_hp_label.text = "%d/%d" % [hp_i, max_i]
+		_hp_label.modulate = Color(0.95, 0.24, 0.24) if hp < max_hp * 0.4 else Color(0.86, 0.84, 0.82)
 
 func trigger_hit_feedback(headshot: bool, killed: bool) -> void:
 	if killed:

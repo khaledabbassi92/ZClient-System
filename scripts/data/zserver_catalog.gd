@@ -1,7 +1,7 @@
 class_name ZServerCatalog
 extends RefCounted
-## Static mirror of ZServer-Engine config/content/weapons.toml & zombies.toml.
-## Keeps weapon cooldowns, ranges, and zombie capsule dimensions synced with the Rust server.
+## Mirror of ZServer-Engine config/content/{weapons,zombies,items,sectors}.toml.
+## Hydrated dynamically from GET /api/v1/catalog on login with static fallbacks.
 
 const WEAPON_ORDER: Array[String] = [
 	"M9_SIDEARM",
@@ -78,8 +78,81 @@ const ARCHETYPES: Dictionary = {
 	"APEX_STRAIN": { "height": 2.75, "radius": 0.78, "color": Color(0.86, 0.15, 0.15) },
 }
 
+static var _live_items: Dictionary = {}
+static var _live_items_list: Array = []
+static var _live_sectors: Dictionary = {}
+static var _live_sectors_list: Array = []
+static var _live_weapons: Dictionary = {}
+
+static func sync_from_server(payload: Dictionary) -> void:
+	if payload.has("items") and payload["items"] is Array:
+		_live_items.clear()
+		_live_items_list = payload["items"]
+		for item in _live_items_list:
+			if item is Dictionary and item.has("id"):
+				_live_items[String(item["id"])] = item
+	if payload.has("sectors") and payload["sectors"] is Array:
+		_live_sectors.clear()
+		_live_sectors_list = payload["sectors"]
+		for sec in _live_sectors_list:
+			if sec is Dictionary and sec.has("id"):
+				_live_sectors[String(sec["id"])] = sec
+	if payload.has("weapons") and payload["weapons"] is Array:
+		_live_weapons.clear()
+		for w in payload["weapons"]:
+			if w is Dictionary and w.has("id"):
+				_live_weapons[String(w["id"])] = w
+
 static func get_weapon(weapon_id: String) -> Dictionary:
-	return WEAPONS.get(weapon_id, WEAPONS["MK18_CARBINE"])
+	var base: Dictionary = WEAPONS.get(weapon_id, WEAPONS["MK18_CARBINE"]).duplicate()
+	if _live_weapons.has(weapon_id):
+		var lw: Dictionary = _live_weapons[weapon_id]
+		if lw.has("display_name"):
+			base["display_name"] = String(lw["display_name"])
+		if lw.has("damage_type"):
+			base["damage_type"] = String(lw["damage_type"])
+		if lw.has("headshot_multiplier"):
+			base["headshot_mult"] = float(lw["headshot_multiplier"])
+		if lw.has("fire_interval_ms"):
+			base["fire_interval_ms"] = int(lw["fire_interval_ms"])
+		if lw.has("max_range"):
+			base["max_range"] = float(lw["max_range"])
+		if lw.has("unlock_level"):
+			base["unlock_level"] = int(lw["unlock_level"])
+		if lw.has("base_damage"):
+			base["base_damage"] = float(lw["base_damage"])
+		if lw.has("required_permission"):
+			base["required_permission"] = lw["required_permission"]
+	return base
+
+static func get_live_weapon_ids() -> Array[String]:
+	var out: Array[String] = []
+	for wid in WEAPON_ORDER:
+		if _live_weapons.is_empty() or _live_weapons.has(wid):
+			out.append(wid)
+	for wid in _live_weapons.keys():
+		var s: String = String(wid)
+		if not out.has(s):
+			out.append(s)
+	return out
 
 static func get_archetype_visual(archetype_id: String) -> Dictionary:
 	return ARCHETYPES.get(archetype_id, ARCHETYPES["DRONE"])
+
+static func get_item(item_id: String) -> Dictionary:
+	return _live_items.get(item_id, {})
+
+static func get_all_items() -> Array:
+	return _live_items_list
+
+static func get_sector(sector_id: String) -> Dictionary:
+	return _live_sectors.get(sector_id, {})
+
+static func get_all_sectors() -> Array:
+	return _live_sectors_list
+
+static func is_weapon_unlocked(weapon_id: String, level: int, unlocked_list: Array) -> bool:
+	if unlocked_list.has(weapon_id):
+		return true
+	var w: Dictionary = get_weapon(weapon_id)
+	return level >= int(w.get("unlock_level", 1))
